@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <title>Finumbra</title>
+    <link rel="stylesheet" type="text/css" href="game.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hud-top">
+        <div class="hud-meta">
+          <span class="hud-day" id="hud-day">Day --</span>
+          <span class="hud-theme" id="hud-theme">Loading</span>
+        </div>
+        <div class="hud-actions">
+          <div class="focus-meter" aria-label="Shadow focus">
+            <div class="focus-ring" id="focus-ring"></div>
+          </div>
+          <button class="btn-secondary hidden" id="peek-btn" type="button">Peek</button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <div class="wall-panel">
+          <canvas id="shadow-canvas" width="256" height="256"></canvas>
+          <p class="hint-line" id="hint-line">Turn it until the shadow sharpens.</p>
+        </div>
+        <div class="sculpture-panel">
+          <canvas id="scene-canvas"></canvas>
+        </div>
+      </main>
+
+      <footer class="hud-bottom">
+        <div class="step-controls" role="group" aria-label="15 degree rotation controls">
+          <button class="btn-step" id="rot-left" type="button" aria-label="Rotate left 15 degrees">←</button>
+          <button class="btn-step" id="rot-up" type="button" aria-label="Tilt up 15 degrees">↑</button>
+          <button class="btn-step" id="rot-down" type="button" aria-label="Tilt down 15 degrees">↓</button>
+          <button class="btn-step" id="rot-right" type="button" aria-label="Rotate right 15 degrees">→</button>
+        </div>
+        <div class="hud-readout">
+          <span id="timer-readout">0.0s</span>
+          <span>·</span>
+          <span id="turns-readout">0 turns</span>
+        </div>
+      </footer>
+
+      <!-- Loading / Error overlay -->
+      <section class="modal hidden" id="status-modal">
+        <div class="modal-card">
+          <h2 id="status-title">Lighting the lamp...</h2>
+          <p id="status-message"></p>
+          <button class="btn-primary hidden" id="retry-btn" type="button">Retry</button>
+        </div>
+      </section>
+
+      <!-- End card overlay -->
+      <section class="modal hidden" id="end-modal">
+        <div class="modal-card">
+          <p class="end-kicker" id="end-kicker">Shadow locked</p>
+          <h2 class="end-name hidden" id="end-name">--</h2>
+          <div class="end-stats">
+            <span id="end-time">Time: --</span>
+            <span id="end-turns">Turns: --</span>
+            <span id="end-peek">Peek: No</span>
+            <span id="end-stars">Stars: ★★★</span>
+            <span id="end-streak">Streak: 0</span>
+          </div>
+          <p class="end-community-stats" id="end-community-stats"></p>
+
+          <form class="name-form" id="name-form">
+            <label for="name-input">What do you see?</label>
+            <div class="name-row">
+              <input
+                id="name-input"
+                type="text"
+                maxlength="16"
+                placeholder="1-16 letters"
+                autocomplete="off"
+              />
+              <button class="btn-primary" type="submit" id="name-submit">Post</button>
+              <button class="btn-secondary" type="button" id="name-skip">Skip</button>
+            </div>
+          </form>
+
+          <ul class="names-list hidden" id="names-list"></ul>
+
+          <textarea class="share-fallback hidden" id="share-fallback" readonly rows="4"></textarea>
+
+          <div class="end-actions">
+            <button class="btn-primary" id="share-btn" type="button">Copy Result</button>
+            <button class="btn-secondary" id="play-again-btn" type="button">Play again</button>
+            <button class="btn-secondary" id="comments-btn" type="button">Comments</button>
+            <button class="btn-secondary" id="end-archive-btn" type="button">Archive</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Archive overlay -->
+      <section class="modal hidden" id="archive-modal">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2>Archive</h2>
+            <button class="btn-secondary" id="archive-close-btn" type="button">Close</button>
+          </div>
+          <ul class="archive-list" id="archive-list"></ul>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="game.ts" defer></script>
+  </body>
+</html>

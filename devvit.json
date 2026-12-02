@@ -1,0 +1,56 @@
+{
+    "$schema":  "https://developers.reddit.com/schema/config-file.v1.json",
+    "name":  "finumbra",
+    "post":  {
+                 "dir":  "dist/client",
+                 "entrypoints":  {
+                                     "default":  {
+                                                     "inline":  true,
+                                                     "entry":  "splash.html"
+                                                 },
+                                     "game":  {
+                                                  "entry":  "game.html"
+                                              }
+                                 }
+             },
+    "server":  {
+                   "dir":  "dist/server",
+                   "entry":  "index.cjs"
+               },
+    "menu":  {
+                 "items":  [
+                               {
+                                   "label":  "Create a new post",
+                                   "description":  "finumbra",
+                                   "location":  "subreddit",
+                                   "forUserType":  "moderator",
+                                   "endpoint":  "/internal/menu/post-create"
+                               },
+                               {
+                                   "label":  "Reset my progress (dev)",
+                                   "description":  "Clear your streak, solves, and name entries",
+                                   "location":  "subreddit",
+                                   "forUserType":  "moderator",
+                                   "endpoint":  "/internal/menu/reset-progress"
+                               }
+                           ]
+             },
+    "triggers":  {
+                     "onAppInstall":  "/internal/triggers/on-app-install"
+                 },
+    "scheduler":  {
+                      "tasks":  {
+                                    "daily-post":  {
+                                                       "endpoint":  "/internal/scheduler/daily-post",
+                                                       "cron":  "0 0 * * *"
+                                                   }
+                                }
+                  },
+    "scripts":  {
+                    "build":  "vite build",
+                    "dev":  "vite build --watch"
+                },
+    "dev":  {
+                "subreddit":  "FinumbraGame"
+            }
+}

@@ -1,0 +1,95 @@
+:root {
+  --color-paper: #F1E7D3;
+  --color-paper-dim: #E4D7BE;
+  --color-ink: #1C1A17;
+  --color-amber: #F2B441;
+  --color-plum: #2B2030;
+  --color-vermilion: #D8472A;
+
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-sans: system-ui, -apple-system, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --stroke: 2px;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+.splash {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  text-align: center;
+}
+
+.splash-meta {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-plum);
+}
+
+.splash-title {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  line-height: 1.1;
+  color: var(--color-ink);
+}
+
+.splash-copy {
+  max-width: 28ch;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.btn-primary {
+  min-width: 140px;
+  min-height: 44px;
+  padding: 12px 28px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary:active {
+  background: var(--color-vermilion);
+  border-color: var(--color-vermilion);
+}
+
+.splash-note {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
