@@ -1,50 +1,16 @@
-:root {
-  --color-paper: #F1E7D3;
-  --color-paper-dim: #E4D7BE;
-  --color-ink: #1C1A17;
-  --color-amber: #F2B441;
-  --color-plum: #2B2030;
-  --color-vermilion: #D8472A;
-
-  --font-display: Georgia, 'Times New Roman', serif;
-  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --font-sans: system-ui, -apple-system, sans-serif;
-
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --stroke: 2px;
-
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100dvh;
-  overflow: hidden;
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  user-select: none;
-}
+/* Tokens, fonts, buttons, inputs and the room live in common.css. */
 
 .app-shell {
   position: relative;
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: var(--space-sm) var(--space-md);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Bound column: without it the implicit auto column grows to the end
+     card's max-content and the whole stage overflows the viewport. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-sm);
+  padding: var(--space-sm) 12px 12px;
 }
 
 .hud-top {
@@ -52,19 +18,51 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  min-height: 44px;
+  min-height: 47px;
 }
 
 .hud-meta {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-sm);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .hud-day {
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.1;
+  color: var(--color-paper-hi);
+}
+
+.hud-theme {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-paper);
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-theme > span:not(.v-rule) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Thin vertical rule replacing middle-dot joins. Current color keeps ink on paper, paper on dark. */
+.v-rule {
+  width: 1px;
+  align-self: stretch;
+  min-height: 1em;
+  flex: none;
+  background: currentColor;
+  opacity: 0.35;
 }
 
 .hud-actions {
@@ -73,78 +71,193 @@ body {
   gap: var(--space-sm);
 }
 
-.focus-meter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
+/* Game-only shadow fit: the shared --sh plus terms that keep the bracket boxes
+   (out to the rest offset) inside the wall at every animation position; the
+   standoff comes from shared/brackets.ts. On narrow walls the shadow scales
+   down slightly instead of letting the brackets touch it or clip. The splash
+   keeps the shared size. */
+.app-shell .room > * {
+  --sh: min(
+    54cqw,
+    calc(var(--sh-bottom) - var(--sh-top)),
+    calc((100cqw - var(--sh-cx) - var(--vf-rest, 26px)) * 2),
+    calc((var(--sh-cx) - var(--vf-rest, 26px)) * 2),
+    calc(100cqh - var(--sh-top) - var(--vf-rest, 26px))
+  );
 }
 
-.focus-ring {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: var(--stroke) solid var(--color-ink);
-  background: conic-gradient(var(--color-vermilion) var(--focus-pct, 0%), transparent 0);
+/* Viewfinder brackets around the shadow. At runtime game.ts drives this box
+   from the live figure (rest box at focus 0 closing onto the resolved frame
+   at lock); the corners below only glue the bracket strokes to the box. The
+   box here is the no-JS fallback. Above the lamp, flare, cone and pool so the
+   brackets are never washed out, below overlays. Decorative position only;
+   the focus, blur, ghost and lock logic are untouched. */
+.viewfinder {
+  position: absolute;
+  left: calc(var(--sh-cx) - var(--sh) / 2);
+  top: var(--sh-top);
+  width: var(--sh);
+  height: var(--sh);
+  z-index: 6;
+  pointer-events: none;
 }
 
-.stage {
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  grid-template-rows: 42% 58%;
-  gap: var(--space-sm);
+.vf {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  /* Paper strokes with a hard ink offset: legible on the dark wall and on
+     the lit pool alike. Same hard-offset language as the rest of the UI. */
+  box-shadow: 2px 2px 0 var(--color-ink);
 }
 
-@media (min-width: 768px) {
-  .stage {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr;
+/* Bracket corners glue their strokes to the driven viewfinder box; the closing
+   travel lives in that box (shared/brackets.ts), not in these offsets. */
+.vf-tl {
+  left: 0;
+  top: 0;
+  border-top: 3px solid var(--color-paper-hi);
+  border-left: 3px solid var(--color-paper-hi);
+}
+
+.vf-tr {
+  right: 0;
+  top: 0;
+  border-top: 3px solid var(--color-paper-hi);
+  border-right: 3px solid var(--color-paper-hi);
+}
+
+.vf-bl {
+  left: 0;
+  bottom: 0;
+  border-bottom: 3px solid var(--color-paper-hi);
+  border-left: 3px solid var(--color-paper-hi);
+}
+
+.vf-br {
+  right: 0;
+  bottom: 0;
+  border-bottom: 3px solid var(--color-paper-hi);
+  border-right: 3px solid var(--color-paper-hi);
+}
+
+.viewfinder.is-locked .vf {
+  border-color: var(--color-amber);
+  animation: vf-flash 360ms var(--ease);
+}
+
+@keyframes vf-flash {
+  0% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.2;
+  }
+  100% {
+    opacity: 1;
   }
 }
 
-.wall-panel {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-paper-dim);
-  border: var(--stroke) solid var(--color-ink);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  padding: var(--space-sm);
+@media (prefers-reduced-motion: reduce) {
+  .viewfinder.is-locked .vf {
+    animation: none;
+  }
+}
+
+/* Stage: the room, and under it the end card once the shadow is found. */
+.stage {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+
+/* Room-first: 200px of visible wall unless the card needs the space back
+   (portrait `.card-tight`, toggled by fitEndCard after measuring). */
+.is-ended .stage {
+  grid-template-rows: minmax(200px, 25fr) minmax(0, 75fr);
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .is-ended.card-tight .stage {
+    grid-template-rows: minmax(0, 25fr) minmax(0, 75fr);
+  }
+}
+
+.room {
+  grid-row: 1;
+  min-height: 0;
+}
+
+.is-ended .room-floor,
+.is-ended .motes,
+.is-ended .cone {
+  display: none;
+}
+
+/* Ended: the shadow sits centred under the lamp-side corner, slips go either side. */
+.is-ended .room > * {
+  --sh-cx: 50cqw;
+  --sh-bottom: 95cqh;
+  --lamp-x: 22cqw;
 }
 
 #shadow-canvas {
-  max-width: 100%;
-  max-height: calc(100% - 24px);
-  aspect-ratio: 1 / 1;
-  transition: filter 60ms linear;
+  transition: filter var(--dur-quick) linear;
+}
+
+#ghost-canvas {
+  transition: filter var(--dur-quick) linear;
+}
+
+.is-lit #shadow-canvas,
+.is-lit #ghost-canvas {
+  transition: filter var(--dur-slow) var(--ease);
 }
 
 .hint-line {
-  font-size: 0.8rem;
-  font-family: var(--font-mono);
-  margin-top: var(--space-xs);
+  position: absolute;
+  left: 50cqw;
+  right: 4cqw;
+  bottom: 4cqh;
+  padding: 6px 8px 5px;
+  background: var(--color-paper-hi);
+  color: var(--color-ink);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 2px 3px 0 rgba(28, 26, 23, 0.35);
+  rotate: 1.5deg;
+  z-index: 5;
+  font-family: var(--font-text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
 }
 
-.sculpture-panel {
-  position: relative;
-  min-height: 0;
-  border: var(--stroke) solid var(--color-ink);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--color-paper);
+.hint-line::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 26px;
+  height: 11px;
+  translate: -50% 0;
+  background: color-mix(in srgb, var(--color-amber) 70%, transparent);
+  border: 1px solid rgba(28, 26, 23, 0.35);
+  rotate: -3deg;
+}
+
+#scene-canvas,
+.room {
+  touch-action: none;
 }
 
 #scene-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  touch-action: none;
   cursor: grab;
 }
 
@@ -152,173 +265,865 @@ body {
   cursor: grabbing;
 }
 
+/* Title card hangs on the wall beside the shadow during the solve ceremony. */
+.title-card {
+  position: absolute;
+  left: var(--sh-cx);
+  top: 1%;
+  translate: -50% 0;
+  z-index: 5;
+  padding: 10px 20px 12px;
+  text-align: center;
+  color: var(--color-ink);
+  background: var(--color-paper-hi);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 0 #000;
+  rotate: -1.5deg;
+  animation: rise var(--dur-slow) var(--ease) both;
+}
+
+.tc-kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.tc-title {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+
+
 .hud-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  min-height: 48px;
+  min-height: 47px;
 }
 
+.is-ended .hud-bottom {
+  display: none;
+}
+
+/* Rotation controls: one segmented plate with dividers. Same four buttons,
+   same actions and accessible names; only the seams changed. */
 .step-controls {
   display: flex;
-  gap: var(--space-xs);
-}
-
-.btn-step,
-.btn-secondary,
-.btn-primary {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
+  gap: 0;
+  background: var(--color-paper-hi);
   border: var(--stroke) solid var(--color-ink);
   border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
+  box-shadow: 0 3px 0 #000;
 }
 
-.btn-step,
-.btn-secondary {
-  background: var(--color-paper);
-  color: var(--color-ink);
+.step-controls .btn {
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.btn-primary {
-  background: var(--color-ink);
-  color: var(--color-paper);
+.step-controls .btn + .btn {
+  border-left: 2px solid rgba(28, 26, 23, 0.25);
+}
+
+.step-controls .btn:first-child {
+  border-radius: 2px 0 0 2px;
+}
+
+.step-controls .btn:last-child {
+  border-radius: 0 2px 2px 0;
+}
+
+.step-controls .btn:hover {
+  background: var(--color-amber);
+}
+
+.step-controls .btn:active {
+  transform: none;
+  background: var(--color-paper-dim);
 }
 
 .hud-readout {
   display: flex;
-  gap: var(--space-xs);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
+  flex-direction: column;
+  align-items: flex-end;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-paper-hi);
 }
 
-.modal {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-md);
-  background: rgba(28, 26, 23, 0.72);
-  z-index: 20;
-}
-
-.modal-card {
-  width: 100%;
-  max-width: 420px;
-  max-height: 90dvh;
-  overflow-y: auto;
-  background: var(--color-paper);
-  color: var(--color-ink);
-  border: var(--stroke) solid var(--color-ink);
-  border-radius: var(--radius-md);
-  padding: var(--space-md);
+/* End card */
+.end-card {
+  grid-row: 2;
+  min-height: 0;
+  min-width: 0;
+  max-height: 100%;
+  align-self: start;
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: 4px;
+  padding: 9px;
+  overflow-y: auto;
+  color: var(--color-ink);
+  background: var(--color-paper-hi);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-md);
+  box-shadow: 0 3px 0 #000;
+  animation: slide-up var(--dur-slow) var(--ease) both;
 }
 
-.modal-header {
+@keyframes slide-up {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+}
+
+.end-top {
   display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
 }
 
-.end-kicker {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  text-transform: uppercase;
-}
-
-.end-name {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-}
-
-.end-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-xs);
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  padding: var(--space-sm);
+.end-art {
+  width: 56px;
+  height: 56px;
+  flex: none;
   background: var(--color-paper-dim);
+  border: var(--stroke) solid var(--color-ink);
   border-radius: var(--radius-sm);
 }
 
-.end-community-stats {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
+.end-summary {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.end-kicker {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.stars {
+  display: flex;
+  gap: 2px;
+  color: var(--color-ink);
+}
+
+.end-line {
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#end-time,
+#end-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#end-time > span:not(.v-rule),
+#end-meta > span:not(.v-rule) {
+  min-width: 0;
+}
+
+.end-line-soft {
+  font-family: var(--font-text);
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+}
+
+/* Fallback community answers when no wall slip fits: one compact tertiary line. */
+.slips-fallback {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fallback answers as mini paper slips: normal flow, never colliding. */
+.slips-fallback-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 8px;
+  padding-top: 8px;
+}
+
+.slips-fallback-label,
+.slips-fallback-more {
+  font-family: var(--font-text);
+  font-size: 0.7rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.slips-fallback-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+}
+
+/* New-lamp announcement: one compact row inside the end card, never a modal. */
+.unlock-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--color-paper-dim);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+}
+
+.unlock-minis {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  overflow: hidden;
+  contain: paint;
+}
+
+.unlock-minis svg {
+  height: 34px;
+  width: auto;
+}
+
+.unlock-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-text);
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 .name-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  font-size: 0.85rem;
+  gap: 4px;
+}
+
+.name-label {
+  font-family: var(--font-display);
+  font-size: 1rem;
 }
 
 .name-row {
   display: flex;
-  gap: var(--space-xs);
+  gap: 6px;
+  min-width: 0;
 }
 
-.name-row input {
+.name-row .field {
   flex: 1;
-  min-height: 44px;
-  padding: 0 10px;
-  border: var(--stroke) solid var(--color-ink);
-  border-radius: var(--radius-sm);
-  background: #ffffff;
-  color: var(--color-ink);
-  font-family: var(--font-mono);
+  min-width: 0;
 }
 
-.names-list,
-.archive-list {
-  list-style: none;
+/* Quiet text-style tertiary: Skip next to the Say-it primary. Paper card tokens only. */
+.btn-text {
+  min-width: 0;
+  padding: 0 10px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-text:hover {
+  color: var(--color-ink);
+  background: rgba(28, 26, 23, 0.06);
+  border-color: transparent;
+}
+
+.btn-text:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.reveal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
+  gap: 3px;
 }
 
-.names-list li,
-.archive-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 6px 8px;
-  background: var(--color-paper-dim);
-  border-radius: var(--radius-sm);
+.end-name {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 400;
+  line-height: 1.05;
+  animation: name-in var(--dur-slow) var(--ease) both;
 }
 
-.archive-item button {
-  min-height: 36px;
-  padding: 4px 10px;
-}
-
-.end-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-xs);
+@keyframes name-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.18em;
+    transform: translateY(8px);
+  }
 }
 
 .share-fallback {
   width: 100%;
-  padding: var(--space-xs);
+  padding: 6px;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  color: var(--color-ink);
+  background: var(--color-paper);
   border: var(--stroke) solid var(--color-ink);
-  background: #ffffff;
+  border-radius: var(--radius-sm);
+  user-select: text;
 }
 
-.hidden {
-  display: none !important;
+.end-card > *,
+.plates {
+  min-width: 0;
 }
+
+/* End actions: one primary (Copy, ink fill), one secondary outline (Comments),
+   three small tertiary controls (Again, Days, Board). DOM order is the
+   keyboard order; the grid only lays them out. */
+.end-actions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 3px;
+}
+
+.end-primary,
+.end-secondary {
+  grid-column: span 3;
+  min-height: 48px;
+  font-size: 0.85rem;
+}
+
+.end-secondary {
+  background: transparent;
+}
+
+.end-tertiary {
+  grid-column: span 2;
+  min-height: 44px;
+  padding: 2px 4px;
+  font-size: 0.66rem;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+  background: transparent;
+  border-width: 1px;
+  border-color: var(--color-ink-soft);
+  box-shadow: none;
+}
+
+.end-tertiary:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+  background: rgba(28, 26, 23, 0.06);
+}
+
+.end-tertiary:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.end-toast {
+  text-align: center;
+  font-family: var(--font-text);
+  font-size: 0.74rem;
+  color: var(--color-paper-hi);
+  background: var(--color-ink);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  animation: toast-in var(--dur-base) var(--ease) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .end-toast {
+    animation: none;
+  }
+}
+
+/* Podium: three engraved brass plates, second, first, third. */
+.podium {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plates {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+}
+
+/* One occupied plate takes the middle column: centered on narrow viewports
+   (where empties hide), unchanged on desktop (where it already sits center). */
+.plates-single > .plate:not(.plate-empty) {
+  grid-column: 2;
+}
+
+.plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 8px 5px;
+  min-width: 0;
+  color: #1c1a17;
+  background: linear-gradient(180deg, #f0d58a 0%, #cfa044 46%, #e6c26a 100%);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 225, 0.8),
+    inset 0 -2px 0 rgba(120, 78, 12, 0.35),
+    0 2px 0 rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 244, 205, 0.7);
+}
+
+.plate-1 {
+  padding-top: 11px;
+  padding-bottom: 9px;
+}
+
+/* Four screws, one per corner. */
+.plate::before,
+.plate::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6d8 0%, #8a6420 80%);
+}
+
+.plate::before {
+  left: 3px;
+}
+
+.plate::after {
+  right: 3px;
+}
+
+.plate-rank {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.plate-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.plate-time {
+  font-size: 0.66rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-me {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+
+.plate-empty {
+  opacity: 0.45;
+  filter: saturate(0.5);
+}
+
+.you-line,
+.next-line,
+.best-line {
+  font-size: 0.74rem;
+  color: var(--color-ink-soft);
+}
+
+.best-line {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.you-line {
+  font-weight: 600;
+  color: var(--color-ink);
+  text-align: center;
+}
+
+.next-line {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Each countdown line never wraps at phone widths; ellipsis is a last resort
+   for far longer theme names than the current set. */
+.next-line > span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Board overlay: two stamped tabs and ledger lines. */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tab {
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  background: var(--color-paper-dim);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--dur-quick) var(--ease),
+    box-shadow var(--dur-quick) var(--ease),
+    background-color var(--dur-quick) var(--ease);
+}
+
+.tab:active {
+  transform: translateY(2px);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--color-paper-hi);
+  background: var(--color-ink);
+  box-shadow: 0 3px 0 #000;
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--color-vermilion);
+  outline-offset: 2px;
+}
+
+/* Hover is hover-capable pointers only, so touch never sticks. The shadow
+   shift carries it, never colour alone. */
+@media (hover: hover) {
+  .tab:hover {
+    background: var(--color-paper-hi);
+    box-shadow: 0 3px 0 #000;
+  }
+
+  .tab[aria-selected='true']:hover {
+    background: var(--color-plum);
+    box-shadow:
+      0 3px 0 #000,
+      0 5px 0 #000;
+  }
+}
+
+.ledger {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, auto) minmax(8px, 1fr) auto;
+  grid-template-areas:
+    'rank name dots val'
+    'rank detail detail stars';
+  column-gap: 6px;
+  align-items: baseline;
+  padding: 7px 8px 6px;
+  font-size: 0.8rem;
+  border-bottom: 1px solid rgba(28, 26, 23, 0.35);
+}
+
+.ledger-row.ledger-blank {
+  height: 38px;
+  padding: 0;
+  border-bottom: 1px dashed rgba(28, 26, 23, 0.4);
+}
+
+.ledger-me {
+  background: color-mix(in srgb, var(--color-amber) 38%, var(--color-paper-hi));
+  border-left: 4px solid var(--color-ink);
+  padding-left: 4px;
+  font-weight: 700;
+}
+
+.lg-rank {
+  grid-area: rank;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1;
+  align-self: center;
+}
+
+.lg-name {
+  grid-area: name;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lg-peek {
+  display: inline-flex;
+  color: var(--color-ink);
+}
+
+.lg-peek svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lg-dots {
+  grid-area: dots;
+  align-self: end;
+  height: 0.7em;
+  border-bottom: 2px dotted rgba(28, 26, 23, 0.5);
+}
+
+.lg-val {
+  grid-area: val;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.lg-detail {
+  grid-area: detail;
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-stars {
+  grid-area: stars;
+  display: inline-flex;
+  justify-self: end;
+  color: var(--color-ink);
+}
+
+.ledger-note {
+  min-height: 1.2em;
+  font-family: var(--font-text);
+  font-size: 0.75rem;
+  color: var(--color-ink-soft);
+}
+
+.ledger-note-big {
+  font-family: var(--font-text);
+  font-size: 1.1rem;
+  color: var(--color-ink);
+}
+/* Overlays */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-md);
+  background: rgba(8, 6, 10, 0.82);
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  overflow-y: auto;
+  color: var(--color-ink);
+  background: var(--color-paper-hi);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-md);
+  box-shadow: 0 3px 0 #000;
+}
+
+/* File index cards: the Ledger, Past days and status overlays. A 4px card with a hard
+   offset shadow and a folder tab cut into the top-left edge carrying the
+   title, the close control integrated at the tab's right. */
+#board-modal .modal-card,
+#archive-modal .modal-card,
+#status-modal .modal-card {
+  border-radius: var(--radius-sm);
+  box-shadow: 8px 8px 0 #000;
+  padding: 0 0 var(--space-md);
+  gap: 0;
+}
+
+#board-modal .modal-header,
+#archive-modal .modal-header,
+#status-modal .modal-header {
+  align-items: flex-end;
+  padding: var(--space-sm) var(--space-sm) 0;
+  border-bottom: var(--stroke) solid var(--color-ink);
+}
+
+#board-modal .card-title,
+#archive-modal .card-title,
+#status-modal .card-title {
+  background: var(--color-paper-dim);
+  border: var(--stroke) solid var(--color-ink);
+  border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  padding: 2px 14px 6px;
+  margin-bottom: calc(-1 * var(--stroke));
+  font-size: 1.15rem;
+}
+
+#board-modal .modal-header .btn,
+#archive-modal .modal-header .btn,
+#status-modal .modal-header .btn {
+  margin-bottom: var(--space-sm);
+}
+
+#board-modal .modal-card > :not(.modal-header):not(.card-grain),
+#archive-modal .modal-card > :not(.modal-header):not(.card-grain),
+#status-modal .modal-card > :not(.modal-header):not(.card-grain) {
+  margin: var(--space-sm) var(--space-md) 0;
+}
+
+/* .card-title and .modal-header live in common.css (shared with the lamp picker). */
+#status-message {
+  font-family: var(--font-text);
+}
+.archive-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.archive-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 6px 6px 6px 10px;
+  background: var(--color-paper-dim);
+  border: var(--stroke) solid var(--color-ink);
+  border-radius: var(--radius-sm);
+}
+
+@media (max-height: 560px) {
+  .hint-line {
+    display: none;
+  }
+}
+
+/* Phone compaction: the end card must fit 360x640 and 360x568 without
+   internal scrolling. Token steps only; actions keep their two rows. */
+@media (max-width: 430px), (max-height: 620px) {
+  .end-card {
+    padding: var(--space-sm);
+  }
+  .unlock-line {
+    padding: var(--space-xs) var(--space-sm);
+  }
+  .podium {
+    gap: var(--space-xs);
+  }
+  .plates {
+    gap: var(--space-xs);
+  }
+  .end-actions {
+    gap: var(--space-sm);
+  }
+  /* Three or fewer solvers: occupied plates only, the "You" line stays. */
+  .plate-empty {
+    display: none;
+  }
+  /* iOS zoom guard: the fallback text must compute to 16px like .field. */
+  .share-fallback {
+    font-size: 16px;
+  }
+}
+
+/* Reduced motion: entrances appear in their final state (all base styles are
+   the resting state: no transform or opacity to get stuck at). The slip rule
+   is qualified so it wins over common.css regardless of bundle order. */
+@media (prefers-reduced-motion: reduce) {
+  .title-card,
+  .end-card,
+  .end-name,
+  .room .slip,
+  .end-card .slip {
+    animation: none;
+  }
+}
+
+/* Landscape: room on the left, end card on the right. Kept last so it wins over the base rules. */
+@media (min-aspect-ratio: 1/1) {
+  .stage,
+  .is-ended .stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .end-card {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  /* While playing the room takes the whole width, capped so the composition stays tight. */
+  .room {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: min(100%, 1000px);
+    justify-self: center;
+  }
+  .is-ended .room {
+    grid-column: 1;
+    width: 100%;
+  }
+}
+

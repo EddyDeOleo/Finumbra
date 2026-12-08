@@ -2,111 +2,200 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Finumbra</title>
+    <link rel="icon" href="data:," />
     <link rel="stylesheet" type="text/css" href="game.css" />
   </head>
   <body>
-    <div class="app-shell">
+    <div class="app-shell" id="app-shell">
+      <h1 class="visually-hidden" id="game-title">Finumbra Day --</h1>
       <header class="hud-top">
         <div class="hud-meta">
           <span class="hud-day" id="hud-day">Day --</span>
           <span class="hud-theme" id="hud-theme">Loading</span>
         </div>
         <div class="hud-actions">
-          <div class="focus-meter" aria-label="Shadow focus">
-            <div class="focus-ring" id="focus-ring"></div>
-          </div>
-          <button class="btn-secondary hidden" id="peek-btn" type="button">Peek</button>
+          <button class="btn hidden" id="peek-btn" type="button">
+            <span class="ico" data-icon="eye"></span><span>Peek</span>
+          </button>
+          <button class="btn" id="lamps-btn" type="button" aria-label="Open the lamp collection">
+            <span class="ico" data-icon="lamp"></span>
+          </button>
+          <button class="btn" id="mute-btn" type="button" aria-pressed="false" aria-label="Sound on">
+            <span class="ico" data-icon="sound-on"></span>
+          </button>
         </div>
       </header>
 
       <main class="stage">
-        <div class="wall-panel">
-          <canvas id="shadow-canvas" width="256" height="256"></canvas>
-          <p class="hint-line" id="hint-line">Turn it until the shadow sharpens.</p>
+        <div class="room" id="room">
+          <div class="room-wall" id="wall-panel">
+            <canvas class="wall-grain" id="wall-grain" aria-hidden="true"></canvas>
+          </div>
+
+          <div class="shadow-stack">
+            <canvas id="ghost-canvas" width="256" height="256" aria-hidden="true"></canvas>
+            <canvas id="shadow-canvas" width="256" height="256" role="img" aria-label="The shadow on the wall"></canvas>
+          </div>
+
+          <div class="viewfinder" id="viewfinder" role="img" aria-label="Shadow focus">
+            <span class="vf vf-tl" aria-hidden="true"></span>
+            <span class="vf vf-tr" aria-hidden="true"></span>
+            <span class="vf vf-bl" aria-hidden="true"></span>
+            <span class="vf vf-br" aria-hidden="true"></span>
+          </div>
+
+          <ul class="slips slips-left" id="slips-left"></ul>
+          <ul class="slips slips-right" id="slips-right"></ul>
+          <ul class="slips slips-bottom hidden" id="slips-bottom"></ul>
+          <ul class="slips slips-top hidden" id="slips-top"></ul>
+          <p class="slips-more hidden" id="slips-more"></p>
+
+          <div class="room-floor" id="sculpture-panel">
+            <div class="sculpt-group">
+              <div class="plinth" data-plinth aria-hidden="true"></div>
+              <canvas id="scene-canvas" aria-label="The sculpture. Drag to turn it."></canvas>
+            </div>
+            <p class="hint-line" id="hint-line">Drag the sculpture, or use the arrows.</p>
+          </div>
+
+          <div class="cone" aria-hidden="true"></div>
+          <div class="pool" aria-hidden="true"></div>
+          <canvas class="motes" id="motes" aria-hidden="true"></canvas>
+          <div class="flare" aria-hidden="true"></div>
+          <div class="lamp" id="lamp" data-lamp></div>
+
+          <div class="title-card hidden" id="title-card" aria-live="polite">
+            <p class="tc-kicker">Shadow found</p>
+            <p class="tc-title" id="title-card-text">No. --</p>
+          </div>
         </div>
-        <div class="sculpture-panel">
-          <canvas id="scene-canvas"></canvas>
-        </div>
+        <!-- End card: sits under the wall, so the shadow stays visible above it. -->
+        <section class="end-card hidden" id="end-card" aria-live="polite">
+          <canvas class="card-grain" id="end-grain" aria-hidden="true"></canvas>
+          <div class="end-top">
+            <canvas class="end-art" id="end-art" width="128" height="128" role="img" aria-label="The hidden silhouette"></canvas>
+            <div class="end-summary">
+              <p class="end-kicker">Shadow found</p>
+              <div class="stars" id="end-stars" role="img" aria-label="Stars"></div>
+              <p class="end-line" id="end-time">--</p>
+              <p class="end-line end-line-soft" id="end-meta">--</p>
+            </div>
+          </div>
+
+          <div class="unlock-line hidden" id="unlock-line">
+            <span class="unlock-minis" id="unlock-minis" aria-hidden="true"></span>
+            <span class="unlock-text" id="unlock-text"></span>
+            <button class="btn lamp-equip hidden" id="unlock-equip" type="button">Equip</button>
+            <span class="lamp-lit hidden" id="unlock-lit">Lit</span>
+          </div>
+
+          <form class="name-form" id="name-form" autocomplete="off">
+            <label class="name-label" for="name-input">What do you see?</label>
+            <div class="name-row">
+              <input class="field" id="name-input" type="text" maxlength="16" placeholder="A word or two" />
+              <button class="btn btn-primary" type="submit" id="name-submit">Say it</button>
+              <button class="btn btn-text" type="button" id="name-skip">Skip</button>
+            </div>
+          </form>
+
+          <div class="reveal hidden" id="reveal">
+            <h2 class="end-name" id="end-name">--</h2>
+            <p class="end-line end-line-soft" id="end-community-stats"></p>
+            <div class="slips-fallback-row hidden" id="slips-fallback-row">
+              <span class="slips-fallback-label">Seen:</span>
+              <ul class="slips-fallback-list" id="slips-fallback-list"></ul>
+              <span class="slips-fallback-more hidden" id="slips-fallback-more"></span>
+            </div>
+            <p class="end-line end-line-soft slips-fallback hidden" id="slips-fallback"></p>
+          </div>
+
+          <section class="podium hidden" id="podium" aria-label="Fastest solvers">
+            <ol class="plates" id="plates"></ol>
+            <p class="you-line" id="you-line"></p>
+          </section>
+
+          <p class="next-line" id="next-line"></p>
+          <p class="best-line hidden" id="best-line"></p>
+          <textarea class="share-fallback hidden" id="share-fallback" readonly rows="4" aria-label="Result text"></textarea>
+
+          <p class="end-toast hidden" id="end-toast" role="status"><canvas class="card-grain" id="toast-grain" aria-hidden="true"></canvas><span id="end-toast-text"></span></p>
+          <div class="end-actions" id="end-actions">
+            <button class="btn btn-primary end-primary" id="share-btn" type="button">
+              <span class="ico" data-icon="copy"></span><span>Copy</span>
+            </button>
+            <button class="btn end-secondary" id="comments-btn" type="button">
+              <span class="ico" data-icon="thread"></span><span>Comments</span>
+            </button>
+            <button class="btn btn-stack end-tertiary" id="play-again-btn" type="button">
+              <span class="ico" data-icon="replay"></span><span>Again</span>
+            </button>
+            <button class="btn btn-stack end-tertiary" id="end-archive-btn" type="button">
+              <span class="ico" data-icon="days"></span><span>Days</span>
+            </button>
+            <button class="btn btn-stack end-tertiary" id="end-board-btn" type="button">
+              <span class="ico" data-icon="board"></span><span>Board</span>
+            </button>
+          </div>
+        </section>
       </main>
 
-      <footer class="hud-bottom">
-        <div class="step-controls" role="group" aria-label="15 degree rotation controls">
-          <button class="btn-step" id="rot-left" type="button" aria-label="Rotate left 15 degrees">←</button>
-          <button class="btn-step" id="rot-up" type="button" aria-label="Tilt up 15 degrees">↑</button>
-          <button class="btn-step" id="rot-down" type="button" aria-label="Tilt down 15 degrees">↓</button>
-          <button class="btn-step" id="rot-right" type="button" aria-label="Rotate right 15 degrees">→</button>
+      <footer class="hud-bottom" id="hud-bottom">
+        <div class="step-controls" role="group" aria-label="Turn in 15 degree steps">
+          <button class="btn" id="rot-left" type="button" aria-label="Turn left 15 degrees"><span class="ico" data-icon="arrow-left"></span></button>
+          <button class="btn" id="rot-up" type="button" aria-label="Tilt up 15 degrees"><span class="ico" data-icon="arrow-up"></span></button>
+          <button class="btn" id="rot-down" type="button" aria-label="Tilt down 15 degrees"><span class="ico" data-icon="arrow-down"></span></button>
+          <button class="btn" id="rot-right" type="button" aria-label="Turn right 15 degrees"><span class="ico" data-icon="arrow-right"></span></button>
         </div>
         <div class="hud-readout">
           <span id="timer-readout">0.0s</span>
-          <span>·</span>
           <span id="turns-readout">0 turns</span>
         </div>
       </footer>
 
-      <!-- Loading / Error overlay -->
-      <section class="modal hidden" id="status-modal">
-        <div class="modal-card">
-          <h2 id="status-title">Lighting the lamp...</h2>
-          <p id="status-message"></p>
-          <button class="btn-primary hidden" id="retry-btn" type="button">Retry</button>
-        </div>
-      </section>
-
-      <!-- End card overlay -->
-      <section class="modal hidden" id="end-modal">
-        <div class="modal-card">
-          <p class="end-kicker" id="end-kicker">Shadow locked</p>
-          <h2 class="end-name hidden" id="end-name">--</h2>
-          <div class="end-stats">
-            <span id="end-time">Time: --</span>
-            <span id="end-turns">Turns: --</span>
-            <span id="end-peek">Peek: No</span>
-            <span id="end-stars">Stars: ★★★</span>
-            <span id="end-streak">Streak: 0</span>
-          </div>
-          <p class="end-community-stats" id="end-community-stats"></p>
-
-          <form class="name-form" id="name-form">
-            <label for="name-input">What do you see?</label>
-            <div class="name-row">
-              <input
-                id="name-input"
-                type="text"
-                maxlength="16"
-                placeholder="1-16 letters"
-                autocomplete="off"
-              />
-              <button class="btn-primary" type="submit" id="name-submit">Post</button>
-              <button class="btn-secondary" type="button" id="name-skip">Skip</button>
-            </div>
-          </form>
-
-          <ul class="names-list hidden" id="names-list"></ul>
-
-          <textarea class="share-fallback hidden" id="share-fallback" readonly rows="4"></textarea>
-
-          <div class="end-actions">
-            <button class="btn-primary" id="share-btn" type="button">Copy Result</button>
-            <button class="btn-secondary" id="play-again-btn" type="button">Play again</button>
-            <button class="btn-secondary" id="comments-btn" type="button">Comments</button>
-            <button class="btn-secondary" id="end-archive-btn" type="button">Archive</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Archive overlay -->
-      <section class="modal hidden" id="archive-modal">
+      <!-- Loading and error overlay -->
+      <section class="modal hidden" id="status-modal" role="alertdialog" aria-modal="true" aria-labelledby="status-title">
         <div class="modal-card">
           <div class="modal-header">
-            <h2>Archive</h2>
-            <button class="btn-secondary" id="archive-close-btn" type="button">Close</button>
+            <h2 class="card-title" id="status-title">Lighting the lamp.</h2>
+          </div>
+          <p id="status-message"></p>
+          <button class="btn btn-primary hidden" id="retry-btn" type="button">Try again</button>
+        </div>
+      </section>
+
+      <!-- Board overlay -->
+      <section class="modal hidden" id="board-modal" role="dialog" aria-modal="true" aria-labelledby="board-title">
+        <div class="modal-card">
+          <canvas class="card-grain" id="board-grain" aria-hidden="true"></canvas>
+          <div class="modal-header">
+            <h2 class="card-title" id="board-title">The ledger</h2>
+            <button class="btn" id="board-close-btn" type="button" aria-label="Close">
+              <span class="ico" data-icon="close"></span>
+            </button>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Board">
+            <button class="tab" id="tab-fastest" type="button" role="tab" aria-selected="true">Fastest</button>
+            <button class="tab" id="tab-fewest" type="button" role="tab" aria-selected="false">Fewest turns</button>
+          </div>
+          <ol class="ledger" id="ledger" role="tabpanel"></ol>
+          <p class="ledger-note" id="ledger-note"></p>
+          <button class="btn btn-primary hidden" id="board-retry-btn" type="button">Try again</button>
+        </div>
+      </section>
+      <!-- Archive overlay -->
+      <section class="modal hidden" id="archive-modal" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+        <div class="modal-card">
+          <canvas class="card-grain" id="archive-grain" aria-hidden="true"></canvas>
+          <div class="modal-header">
+            <h2 class="card-title" id="archive-title">Past days</h2>
+            <button class="btn" id="archive-close-btn" type="button" aria-label="Close">
+              <span class="ico" data-icon="close"></span>
+            </button>
           </div>
           <ul class="archive-list" id="archive-list"></ul>
+          <p class="ledger-note hidden" id="archive-note"></p>
         </div>
       </section>
     </div>

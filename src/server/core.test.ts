@@ -2,12 +2,18 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { computeStars, getDifficultyForDayOfWeek, getEffectiveFocusRadius } from '../shared/difficulty';
 import { computeFocusState, isSolvedOrientation, normalizeAngleDeg } from '../shared/focus';
-import { computeSculptureIoU, pickInitialOrientation } from '../shared/projection';
+import {
+  computeGridIoU,
+  computeSculptureIoU,
+  pickInitialOrientation,
+  projectSculptureToGrid,
+} from '../shared/projection';
 import { createRng, hashString } from '../shared/rng';
 import { generateSculpture, MAX_SCULPTURE_CUBES } from '../shared/sculpture';
 import {
   getDayNumberForDate,
   getPuzzleForDayNumber,
+  parseSilhouetteGrid,
   SILHOUETTES,
   validateSilhouette,
 } from '../shared/silhouette';
@@ -52,6 +58,31 @@ void describe('sculpture and projection', () => {
       const init = pickInitialOrientation(sculpture.cubes, sil, 0);
       const initIoU = computeSculptureIoU(sculpture.cubes, sil, init.yaw, init.pitch);
       assert.ok(initIoU <= 0.5, `${sil.id} init IoU ${initIoU}`);
+    }
+  });
+
+  void it('cached IoU equals uncached IoU at several orientations', () => {
+    // Mirrors the frame loop: one shared projection plus the target grid
+    // parsed once per puzzle, instead of computeSculptureIoU per frame.
+    const orientations: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [45, 10],
+      [-30, -20],
+      [110, 30],
+      [-170, 60],
+    ];
+    for (const day of [1, 5, 9]) {
+      const puzzle = getPuzzleForDayNumber(day);
+      const sculpture = generateSculpture(puzzle.silhouette, puzzle.cycle);
+      const target = parseSilhouetteGrid(puzzle.silhouette.grid);
+      for (const [yaw, pitch] of orientations) {
+        const uncached = computeSculptureIoU(sculpture.cubes, puzzle.silhouette, yaw, pitch);
+        const cached = computeGridIoU(
+          projectSculptureToGrid(sculpture.cubes, yaw, pitch),
+          target
+        );
+        assert.equal(cached, uncached, `day ${day} at (${yaw},${pitch})`);
+      }
     }
   });
 });

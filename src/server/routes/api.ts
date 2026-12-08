@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import type {
+  EquipRequest,
+  EquipResponse,
+  LampEntry,
+  LampsResponse,
   ArchiveDayEntry,
+  BoardResponse,
   ArchiveResponse,
   CommunityNameEntry,
   InitResponse,
@@ -14,8 +19,18 @@ import type {
   StreakInfo,
   UserSolveRecord,
 } from '../../shared/api';
+import {
+  buildBoardLists,
+  decideNewSolve,
+  encodeTurnsScore,
+  parseSolveRecord,
+} from '../../shared/board';
+import { evaluateUnlocks, isLampId, LAMP_IDS, LAMPS, parseLampId, progressFor, validateEquip, type LampId } from '../../shared/lamps';
 import { getDifficultyForDayOfWeek } from '../../shared/difficulty';
+import { verifyLock } from '../../shared/lock';
+import { generateSculpture } from '../../shared/sculpture';
 import { getDayNumberForDate, getPuzzleForDayNumber } from '../../shared/silhouette';
+import { applyStreakWin } from '../../shared/streak';
 
 type ErrorResponse = {
   status: 'error';
@@ -117,16 +132,108 @@ async function getPuzzleStats(puzKey: string): Promise<PuzzleStats> {
 
 async function getUserSolveRecord(puzKey: string, uid: string): Promise<UserSolveRecord | null> {
   const raw = await redis.hGetAll(`puz:${puzKey}:u:${uid}`);
-  const timeStr = raw['time'];
-  if (!timeStr) return null;
-  const timeMs = parseInt(timeStr, 10);
-  if (!Number.isFinite(timeMs)) return null;
+  const parsed = parseSolveRecord(raw);
+  if (!parsed) return null;
   return {
-    timeMs,
-    turns: parseInt(raw['turns'] ?? '0', 10) || 0,
-    usedPeek: raw['peeks'] === '1',
-    submittedName: raw['name'] ?? null,
+    ranked: parsed.ranked,
+    timeMs: parsed.timeMs,
+    turns: parsed.turns,
+    usedPeek: parsed.usedPeek,
+    submittedName: parsed.submittedName,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Lamp helpers
+// ---------------------------------------------------------------------------
+
+const LAMPS_KEY = (uid: string): string => `user:${uid}:lamps`;
+const LAMP_KEY = (uid: string): string => `user:${uid}:lamp`;
+const STATS_KEY = (uid: string): string => `user:${uid}:stats`;
+
+type LampCounters = {
+  totalSolves: number;
+  firstSolverPuzzles: number;
+};
+
+/**
+ * One-time backfill for players who solved before the lamp collection existed.
+ * Counts their ranked solve records and their recorded first-solver puzzles across all
+ * days, then stores the totals so later reads are a single hGetAll. Uses max() against
+ * any live counters so a concurrent solve is never lost.
+ */
+async function backfillLampStats(uid: string, username: string, raw: Record<string, string>): Promise<LampCounters> {
+  const today = getDayNumberForDate();
+  const days: number[] = [];
+  for (let day = 1; day <= today; day += 1) days.push(day);
+  const perDay = await Promise.all(
+    days.map(async (day) => {
+      const { silhouette } = getPuzzleForDayNumber(day);
+      const puzKey = puzRedisId(day, silhouette.id);
+      const [record, firstSolver] = await Promise.all([
+        getUserSolveRecord(puzKey, uid),
+        redis.hGet(`puz:${puzKey}:meta`, 'firstSolver'),
+      ]);
+      // A first-solver credit needs the ranked solve record too, so a dev reset
+      // (which deletes solve records but keeps the community firstSolver mark)
+      // does not grant Filament back on the next read.
+      const rankedSolve = record?.ranked === true;
+      return {
+        ranked: rankedSolve ? 1 : 0,
+        first: rankedSolve && firstSolver === username ? 1 : 0,
+      };
+    })
+  );
+  const scannedSolves = perDay.reduce((sum, d) => sum + d.ranked, 0);
+  const scannedFirst = perDay.reduce((sum, d) => sum + d.first, 0);
+  // 'first' is a legacy flag from an earlier revision; fold it in and stop writing it.
+  const legacyFirst = raw['first'] === '1' ? 1 : 0;
+  const totalSolves = Math.max(scannedSolves, parseInt(raw['solves'] ?? '0', 10) || 0);
+  const firstSolverPuzzles = Math.max(
+    scannedFirst,
+    parseInt(raw['firstLamps'] ?? '0', 10) || 0,
+    legacyFirst
+  );
+  await redis.hSet(STATS_KEY(uid), {
+    solves: String(totalSolves),
+    firstLamps: String(firstSolverPuzzles),
+    backfilled: '1',
+  });
+  return { totalSolves, firstSolverPuzzles };
+}
+
+async function getLampStats(uid: string, username: string): Promise<LampCounters> {
+  const raw = await redis.hGetAll(STATS_KEY(uid));
+  if (raw['backfilled'] !== '1') {
+    return backfillLampStats(uid, username, raw);
+  }
+  return {
+    totalSolves: parseInt(raw['solves'] ?? '0', 10) || 0,
+    firstSolverPuzzles: parseInt(raw['firstLamps'] ?? '0', 10) || 0,
+  };
+}
+
+async function getOwnedLamps(uid: string, totalSolves: number, bestStreak: number, firstSolverPuzzles: number): Promise<Set<LampId>> {
+  // Lazy evaluation: compute from stats so old players get credit.
+  const computed = evaluateUnlocks({ totalRankedSolves: totalSolves, bestStreak, firstSolverPuzzles });
+  // Merge with anything persisted (future-proof; currently this is the same set).
+  const stored = await redis.hGetAll(LAMPS_KEY(uid));
+  for (const id of Object.keys(stored)) {
+    if (isLampId(id)) computed.add(id);
+  }
+  return computed;
+}
+
+async function persistLamps(uid: string, owned: Set<LampId>): Promise<void> {
+  const fields: Record<string, string> = {};
+  for (const id of owned) fields[id] = '1';
+  if (Object.keys(fields).length > 0) await redis.hSet(LAMPS_KEY(uid), fields);
+}
+
+async function getEquippedLamp(uid: string, owned: Set<LampId>): Promise<LampId> {
+  const raw = await redis.hGet(LAMP_KEY(uid), 'id');
+  const id = parseLampId(raw);
+  return owned.has(id) ? id : 'enamel';
 }
 
 api.get('/init', async (c) => {
@@ -152,6 +259,15 @@ api.get('/init', async (c) => {
       getTopNames(puzKey),
     ]);
 
+    // Self-heal legacy solve records that predate the stored username (NX: never overwrites).
+    if (solved && username !== 'anonymous') {
+      await redis.hSetNX(`puz:${puzKey}:u:${uid}`, 'user', username);
+    }
+
+    const lampStats = await getLampStats(uid, username);
+    const ownedForInit = await getOwnedLamps(uid, lampStats.totalSolves, streak.best, lampStats.firstSolverPuzzles);
+    const equipped = await getEquippedLamp(uid, ownedForInit);
+    await persistLamps(uid, ownedForInit);
     return c.json<InitResponse>({
       postId,
       username,
@@ -165,6 +281,7 @@ api.get('/init', async (c) => {
       solved,
       silhouetteName: solved ? silhouette.name : null,
       topNames,
+      equippedLamp: equipped,
     });
   } catch (error) {
     console.error('API /init error:', error);
@@ -224,6 +341,7 @@ api.post('/solve', async (c) => {
         getTopNames(puzKey),
       ]);
       return c.json<SolveResponse>({
+        ranked: existing.ranked,
         timeMs: existing.timeMs,
         turns: existing.turns,
         usedPeek: existing.usedPeek,
@@ -231,22 +349,30 @@ api.post('/solve', async (c) => {
         silhouetteName: silhouette.name,
         stats,
         topNames,
+        newlyUnlocked: [],
       });
     }
 
-    // The start time is stored once (hSetNX in /start), so a reload or time away from
-    // the page keeps counting. The end-card time is therefore wall-clock since the first
-    // open of this puzzle. Intentional: it stops a reload from resetting the timer.
+    // The client sends the lock time frozen at the instant of the lock, so the
+    // end card matches the HUD instead of including the solve ceremony. The
+    // server still enforces the minimum duration, and rejects a lock time far
+    // beyond the server-measured elapsed time as a corrupt client. (Claiming a
+    // slower time never helps a cheater, so the upper slack is generous: the
+    // two elapsed times come from different machine clocks.)
     const startStr = await redis.hGet(userKey, 'startAtMs');
     const nowMs = Date.now();
-    const startAtMs = startStr ? parseInt(startStr, 10) : nowMs - MIN_SOLVE_MS;
-    const timeMs = nowMs - startAtMs;
-
-    if (timeMs < MIN_SOLVE_MS) {
+    const timeMs = Math.floor(body.timeMs);
+    if (!Number.isFinite(timeMs) || timeMs < MIN_SOLVE_MS) {
       return c.json<ErrorResponse>(
         { status: 'error', message: 'Solve rejected: under minimum duration' },
         400
       );
+    }
+    if (startStr) {
+      const serverElapsed = nowMs - parseInt(startStr, 10);
+      if (timeMs > serverElapsed + 30_000) {
+        return c.json<ErrorResponse>({ status: 'error', message: 'Solve rejected: bad time' }, 400);
+      }
     }
 
     const turns = Math.max(0, Math.floor(body.turns));
@@ -255,38 +381,85 @@ api.post('/solve', async (c) => {
     }
     const usedPeek = Boolean(body.usedPeek);
 
-    await Promise.all([
-      redis.hSet(userKey, {
-        time: String(timeMs),
-        turns: String(turns),
-        peeks: usedPeek ? '1' : '0',
-      }),
-      redis.zAdd(`puz:${puzKey}:solves`, { member: uid, score: timeMs }),
-      redis.hSetNX(`puz:${puzKey}:meta`, 'firstSolver', username),
-    ]);
+    // Recompute the lock with the shared code. A claimed solve must really lock the shadow.
+    const { cycle, silhouette: lockSilhouette } = getPuzzleForDayNumber(dayNumber);
+    const lockCubes = generateSculpture(lockSilhouette, cycle).cubes;
+    if (!verifyLock(lockSilhouette, lockCubes, body.yawDeg, body.pitchDeg)) {
+      return c.json<ErrorResponse>({ status: 'error', message: 'Solve rejected: shadow not locked' }, 400);
+    }
 
-    // Update streak only when solving the current UTC day's puzzle (FR-09)
+    // Every first non-practice solve is ranked, on any day: practice never
+    // posts, and an existing record returned early above, so this is a first.
     const currentUtcDay = getDayNumberForDate();
-    const streak = await getStreak(uid);
-    if (dayNumber === currentUtcDay && streak.lastDay !== currentUtcDay) {
-      const nextCount = streak.lastDay === currentUtcDay - 1 ? streak.count + 1 : 1;
-      const nextBest = Math.max(streak.best, nextCount);
-      streak.count = nextCount;
-      streak.best = nextBest;
-      streak.lastDay = currentUtcDay;
+    const { ranked, claimFirstSolver } = decideNewSolve({
+      puzzleDayNumber: dayNumber,
+      currentUtcDayNumber: currentUtcDay,
+    });
+
+    // Snapshot lamp ownership before this solve writes anything, so newlyUnlocked is
+    // exact and the backfill never counts the solve that is being recorded.
+    const streakBeforeSolve = await getStreak(uid);
+    const preStats = await getLampStats(uid, username);
+    const preOwned = await getOwnedLamps(
+      uid,
+      preStats.totalSolves,
+      streakBeforeSolve.best,
+      preStats.firstSolverPuzzles
+    );
+    await redis.hSet(userKey, {
+      time: String(timeMs),
+      turns: String(turns),
+      peeks: usedPeek ? '1' : '0',
+      ranked: ranked ? '1' : '0',
+      user: username,
+      // The UTC day of the first solve, kept as an audit trail.
+      day: String(currentUtcDay),
+    });
+    await Promise.all([
+      redis.zAdd(`puz:${puzKey}:solves`, { member: uid, score: timeMs }),
+      redis.zAdd(`puz:${puzKey}:turns`, { member: uid, score: encodeTurnsScore(turns, timeMs) }),
+    ]);
+    // hSetNX returns 1 only for the call that creates the field. The
+    // first-solver record stays own-day only, even though late solves rank.
+    let claimedFirst = false;
+    if (claimFirstSolver) {
+      claimedFirst = (await redis.hSetNX(`puz:${puzKey}:meta`, 'firstSolver', username)) === 1;
+    }
+    // Streak stays own-day only (FR-09): late solves never touch it.
+    let streak = await getStreak(uid);
+    const advanced = applyStreakWin(streak, dayNumber, currentUtcDay);
+    if (advanced) {
+      streak = advanced;
       await redis.hSet(`user:${uid}:streak`, {
-        count: String(nextCount),
-        best: String(nextBest),
-        lastDay: String(currentUtcDay),
+        count: String(advanced.count),
+        best: String(advanced.best),
+        lastDay: String(advanced.lastDay),
       });
     }
 
+    // ----- Lamp unlock evaluation -----
+    await redis.hIncrBy(STATS_KEY(uid), 'solves', 1);
+    if (claimedFirst) {
+      // One increment per puzzle: the marker makes a retried solve idempotent.
+      const marked = await redis.hSetNX(userKey, 'firstLamp', '1');
+      if (marked === 1) await redis.hIncrBy(STATS_KEY(uid), 'firstLamps', 1);
+    }
+    const updatedStreak = await getStreak(uid);
+    const updatedStats = await getLampStats(uid, username);
+    const postOwned = await getOwnedLamps(uid, updatedStats.totalSolves, updatedStreak.best, updatedStats.firstSolverPuzzles);
+    const newlyUnlocked: LampId[] = [];
+    for (const id of postOwned) {
+      if (!preOwned.has(id)) newlyUnlocked.push(id);
+    }
+    if (postOwned.size > preOwned.size) await persistLamps(uid, postOwned);
+    // ----- end lamp unlock -----
     const [stats, topNames] = await Promise.all([
       getPuzzleStats(puzKey),
       getTopNames(puzKey),
     ]);
 
     return c.json<SolveResponse>({
+      ranked,
       timeMs,
       turns,
       usedPeek,
@@ -294,6 +467,7 @@ api.post('/solve', async (c) => {
       silhouetteName: silhouette.name,
       stats,
       topNames,
+      newlyUnlocked,
     });
   } catch (error) {
     console.error('API /solve error:', error);
@@ -350,6 +524,142 @@ api.post('/name', async (c) => {
   } catch (error) {
     console.error('API /name error:', error);
     return c.json<ErrorResponse>({ status: 'error', message: 'Failed to save name' }, 500);
+  }
+});
+
+api.get('/board', async (c) => {
+  const { postId } = context;
+  if (!postId) {
+    return c.json<ErrorResponse>({ status: 'error', message: 'postId is required' }, 400);
+  }
+
+  try {
+    const dayParamRaw = c.req.query('day');
+    const explicitDay = dayParamRaw ? parseInt(dayParamRaw, 10) : undefined;
+    const dayNumber = await resolveDayNumber(postId, explicitDay);
+    const { silhouette } = getPuzzleForDayNumber(dayNumber);
+    const puzKey = puzRedisId(dayNumber, silhouette.id);
+    const parSeconds = getDifficultyForDayOfWeek(silhouette.dayOfWeek).parSeconds;
+
+    const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
+    const uid = context.userId ?? username;
+    const solvesKey = `puz:${puzKey}:solves`;
+    const turnsKey = `puz:${puzKey}:turns`;
+
+    // Full-range reads: both boards are built from the same ranked set, so a
+    // legacy member missing from the turns zset can be rebuilt from its record.
+    const [solvesRows, turnsRows] = await Promise.all([
+      redis.zRange(solvesKey, 0, -1),
+      redis.zRange(turnsKey, 0, -1),
+    ]);
+    const members = new Set<string>([uid]);
+    for (const row of solvesRows) members.add(row.member);
+    for (const row of turnsRows) members.add(row.member);
+    const raws = await Promise.all(
+      [...members].map(async (member) => {
+        const raw = await redis.hGetAll(`puz:${puzKey}:u:${member}`);
+        return { member, raw };
+      })
+    );
+    const records = new Map(
+      raws.map(({ member, raw }) => [member, parseSolveRecord(raw)] as const)
+    );
+    const me = records.get(uid) ?? null;
+    // Late first solves recorded before ranking opened beyond the puzzle's own
+    // day have a ranked record but no zset rows. Backfill the reader's own rows
+    // so both boards, the ranks and the podium include them; every other reader
+    // backfills on their own read. 0-turn records stay off Fewest, as ever.
+    const ownSolvesBackfill =
+      me?.ranked && !solvesRows.some((row) => row.member === uid)
+        ? { member: uid, score: me.timeMs }
+        : null;
+    const ownTurnsBackfill =
+      me?.ranked && me.turns >= 1 && !turnsRows.some((row) => row.member === uid)
+        ? { member: uid, score: encodeTurnsScore(me.turns, me.timeMs) }
+        : null;
+    if (ownSolvesBackfill) {
+      solvesRows.push(ownSolvesBackfill);
+      solvesRows.sort((a, b) => a.score - b.score);
+    }
+    if (ownTurnsBackfill) {
+      turnsRows.push(ownTurnsBackfill);
+      turnsRows.sort((a, b) => a.score - b.score);
+    }
+    const built = buildBoardLists({ solvesRows, turnsRows, records, uid, parSeconds });
+
+    // Lazy migration on read: persist the backfills and drop stale members.
+    const writes: Promise<unknown>[] = [];
+    if (ownSolvesBackfill) writes.push(redis.zAdd(solvesKey, ownSolvesBackfill));
+    if (ownTurnsBackfill) writes.push(redis.zAdd(turnsKey, ownTurnsBackfill));
+    for (const row of built.backfillTurns) {
+      writes.push(redis.zAdd(turnsKey, { member: row.member, score: row.score }));
+    }
+    if (built.staleSolves.length > 0) writes.push(redis.zRem(solvesKey, built.staleSolves));
+    if (built.staleTurns.length > 0) writes.push(redis.zRem(turnsKey, built.staleTurns));
+    if (writes.length > 0) await Promise.all(writes);
+
+    return c.json<BoardResponse>({
+      dayNumber,
+      total: built.total,
+      fastest: built.fastest,
+      fewest: built.fewest,
+      me: {
+        solved: me !== null,
+        ranked: me?.ranked ?? false,
+        fastestRank: built.fastestRank,
+        fewestRank: built.fewestRank,
+      },
+    });
+  } catch (error) {
+    console.error('API /board error:', error);
+    return c.json<ErrorResponse>({ status: 'error', message: 'Failed to load board' }, 500);
+  }
+});
+api.get('/lamps', async (c) => {
+  const { postId } = context;
+  if (!postId) return c.json<{ status: string; message: string }>({ status: 'error', message: 'postId required' }, 400);
+  try {
+    const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
+    const uid = context.userId ?? username;
+    const streak = await getStreak(uid);
+    const ls = await getLampStats(uid, username);
+    const owned = await getOwnedLamps(uid, ls.totalSolves, streak.best, ls.firstSolverPuzzles);
+    const equipped = await getEquippedLamp(uid, owned);
+    const lamps: LampEntry[] = LAMP_IDS.map((id) => ({
+      id,
+      name: LAMPS[id].name,
+      owned: owned.has(id),
+      conditionText: LAMPS[id].conditionText,
+      progress: progressFor(id, { totalRankedSolves: ls.totalSolves, bestStreak: streak.best, firstSolverPuzzles: ls.firstSolverPuzzles }),
+    }));
+    return c.json<LampsResponse>({ equipped, lamps });
+  } catch (err) {
+    console.error('API /lamps error:', err);
+    return c.json<{ status: string; message: string }>({ status: 'error', message: 'Failed to load lamps' }, 500);
+  }
+});
+
+api.post('/lamps/equip', async (c) => {
+  const { postId } = context;
+  if (!postId) return c.json<{ status: string; message: string }>({ status: 'error', message: 'postId required' }, 400);
+  try {
+    const body: EquipRequest = await c.req.json();
+    if (!isLampId(body.id)) {
+      return c.json<{ status: string; message: string }>({ status: 'error', message: 'Unknown lamp id' }, 400);
+    }
+    const username = (await reddit.getCurrentUsername()) ?? 'anonymous';
+    const uid = context.userId ?? username;
+    const streak = await getStreak(uid);
+    const ls = await getLampStats(uid, username);
+    const owned = await getOwnedLamps(uid, ls.totalSolves, streak.best, ls.firstSolverPuzzles);
+    if (validateEquip(body.id, owned) !== 'ok') {
+      return c.json<{ status: string; message: string }>({ status: 'error', message: 'Lamp not owned' }, 403);
+    }
+    await redis.hSet(LAMP_KEY(uid), { id: body.id });
+    return c.json<EquipResponse>({ equipped: body.id });
+  } catch (err) {
+    console.error('API /lamps/equip error:', err);
+    return c.json<{ status: string; message: string }>({ status: 'error', message: 'Failed to equip' }, 500);
   }
 });
 

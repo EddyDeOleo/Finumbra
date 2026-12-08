@@ -32,6 +32,13 @@
                                    "location":  "subreddit",
                                    "forUserType":  "moderator",
                                    "endpoint":  "/internal/menu/reset-progress"
+                               },
+                               {
+                                   "label":  "Unlock all lamps (dev)",
+                                   "endpoint":  "/internal/menu/unlock-all-lamps",
+                                   "description":  "Grant every lamp to your account for testing",
+                                   "forUserType":  "moderator",
+                                   "location":  "subreddit"
                                }
                            ]
              },

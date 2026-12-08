@@ -1,95 +1,487 @@
-:root {
-  --color-paper: #F1E7D3;
-  --color-paper-dim: #E4D7BE;
-  --color-ink: #1C1A17;
-  --color-amber: #F2B441;
-  --color-plum: #2B2030;
-  --color-vermilion: #D8472A;
-
-  --font-display: Georgia, 'Times New Roman', serif;
-  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  --font-sans: system-ui, -apple-system, sans-serif;
-
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --stroke: 2px;
-
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 16px;
-  --space-lg: 24px;
-}
-
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-}
+/* Tokens, fonts, buttons and the room live in common.css. */
 
 .splash {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   height: 100%;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* Bound column: same blowout guard as the game shell. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-sm) 12px;
+}
+
+/* A very faint grain over the dark page so it never reads as flat black. */
+.page-grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* No frame: the room's light layers bleed beyond the container boundary.
+   overflow: visible so the pool/cone/motes are not clipped at the box edge.
+   The only clip is the page-grain overlay and the dark body background.
+   Two soft vignette gradients via clip-path are NOT used: each light layer
+   fades with its own radial or gradient alpha. */
+.splash .room {
+  z-index: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+}
+/* The lit wall is wider than the room: without this the wall box ends in a hard
+   vertical edge where the room panel stops (visible in landscape, ~43% across
+   at 900px). Extend it right past the mask's feather so only the radial fade
+   shows, and up past the top edge for the same reason in wide aspects.
+   The copy column paints above it (later in DOM order, same z-index). */
+.splash .room-wall {
+  top: -25cqh;
+  right: -55cqw;
+  overflow: visible;
+}
+/* The cone's light is a background, and backgrounds never paint outside their
+   own border box: overflow:visible cannot help (it only affects descendants).
+   So the cone box itself must bleed past the room on every side, and its
+   clip-path must run past the room's bottom edge too, or the wash is sliced
+   in a straight vertical line at the room's right edge (and a horizontal one
+   at its bottom). The radial gradient fades to transparent inside the bleed,
+   giving the long feather instead of the cut. */
+.splash .cone {
+  inset: -35cqh -35cqw;
+  clip-path: polygon(
+    calc(var(--lamp-x) - 2cqw) var(--bulb-y),
+    calc(var(--lamp-x) + 2cqw) var(--bulb-y),
+    125cqw 62cqh,
+    125cqw 130cqh,
+    -30cqw 130cqh
+  );
+  /* Same feather as the shared cone, offset for this box's 35cqh bleed past the room. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent calc(35cqh + var(--bulb-y)), #000 calc(35cqh + var(--bulb-y) + 16cqh));
+  mask-image: linear-gradient(180deg, transparent 0, transparent calc(35cqh + var(--bulb-y)), #000 calc(35cqh + var(--bulb-y) + 16cqh));
+}
+/* Vignette now lives as a pseudo element behind everything, so it fades at the same
+   time as the light but is not clipped. */
+.splash .room::before {
+  content: '';
+  position: absolute;
+  inset: -15% -20%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 76% 80% at 38% 28%, var(--color-plum) 0%, var(--color-night) 68%, transparent 100%);
+}
+
+/* The sculpture hovers over the plinth on purpose, with a slow bob. */
+.splash .room-floor #scene-canvas {
+  animation: hover calc(var(--dur-slow) * 5) ease-in-out infinite alternate;
+}
+
+@keyframes hover {
+  from {
+    translate: 0 -3px;
+  }
+  to {
+    translate: 0 3px;
+  }
+}
+
+/* Splash copy sits above the bleeding light layers. */
+.splash-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+/* One workshop-stamp label: day, theme and streak together. */
+.stamp {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-paper-hi);
+  border: var(--stroke) solid rgba(241, 231, 211, 0.6);
+  border-radius: var(--radius-sm);
+  outline: 1px solid rgba(241, 231, 211, 0.22);
+  outline-offset: 2px;
+  rotate: -1.2deg;
+}
+
+.stamp-day,
+.stamp-streak {
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.stamp-streak {
+  color: var(--color-ink);
+  background: var(--color-amber);
+  border-left: var(--stroke) solid rgba(241, 231, 211, 0.6);
+}
+
+.splash-title {
+  margin: 6px 0 2px;
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 400;
+  line-height: 1;
+  color: #f8efdc;
+  /* A faint warm rim on the left edge of the first letters, from the lamp. No shadow. */
+  background: linear-gradient(90deg, #ffd9a0 0%, #f8efdc 7%, #f8efdc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.splash-line {
+  max-width: 30ch;
+  font-family: var(--font-text);
+  font-size: 0.78rem;
+  text-wrap: balance;
+  color: var(--color-paper);
+}
+
+/* Slots keep their height in both states, so swapping them never shifts the layout. */
+.slot-main,
+.slot-sub {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  text-align: center;
+  width: 100%;
 }
 
-.splash-meta {
-  font-family: var(--font-mono);
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-plum);
+.slot-main {
+  min-height: 60px;
 }
 
-.splash-title {
-  font-family: var(--font-display);
-  font-size: 2.5rem;
-  line-height: 1.1;
-  color: var(--color-ink);
+.slot-sub {
+  min-height: 36px;
+  gap: 12px;
 }
 
-.splash-copy {
-  max-width: 28ch;
-  font-size: 1rem;
-  line-height: 1.4;
-}
-
-.btn-primary {
-  min-width: 140px;
+/* Lamps is a quiet tertiary control next to the primary button: smaller, lighter,
+   still a 44px touch target, still carrying its lamp icon. */
+.btn-lamps {
   min-height: 44px;
-  padding: 12px 28px;
-  background: var(--color-ink);
+  padding: 0 12px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--color-paper);
-  border: var(--stroke) solid var(--color-ink);
+  background: transparent;
+  border: 1px solid rgba(241, 231, 211, 0.4);
   border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+
+.btn-lamps:hover {
+  background: rgba(241, 231, 211, 0.1);
+  border-color: rgba(241, 231, 211, 0.7);
+}
+
+.btn-lamps:active {
+  transform: none;
+  box-shadow: none;
+  background: rgba(241, 231, 211, 0.16);
+}
+
+.btn-play {
+  min-width: 140px;
+  min-height: 48px;
+  font-size: 0.95rem;
+  color: var(--color-ink);
+  background: var(--color-amber);
+  box-shadow: 0 3px 0 #000;
+}
+
+.btn-play:hover {
+  background: var(--color-paper-hi);
+}
+
+/* Secondary control on the dark page. */
+.btn-quiet {
+  color: var(--color-paper-hi);
+  background: transparent;
+  border-color: rgba(241, 231, 211, 0.7);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.6);
+}
+
+.btn-quiet:hover {
+  background: rgba(241, 231, 211, 0.12);
+}
+
+/* Countdown: a small technical label. Tabular, fixed width, never an alarm. */
+.cd-small,
+.next-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: var(--color-paper);
+}
+
+.cd-label {
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.cd-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cd-time {
+  display: inline-block;
+  min-width: 7.6ch;
+  text-align: center;
   font-family: var(--font-mono);
-  font-size: 1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: 0.02em;
+}
+
+.cd-time-big {
+  font-size: 1.3rem;
   font-weight: 600;
-  cursor: pointer;
+  color: var(--color-paper-hi);
 }
 
-.btn-primary:active {
-  background: var(--color-vermilion);
-  border-color: var(--color-vermilion);
-}
-
-.splash-note {
+.cd-utc {
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  opacity: 0.7;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+#shadow-canvas,
+#ghost-canvas {
+  /* Never sharper than this: the splash must not give the answer away. */
+  filter: blur(8px);
+}
+
+/* The pull cord hangs from the equipped lamp's cord anchor (--cord-ax/--cord-ay in
+   lamp SVG units, set by applyLampToRoom) and starts the game, like the Play button. */
+.pull-cord {
+  position: absolute;
+  z-index: 5;
+  left: calc(var(--lamp-x) + (var(--cord-ax, 57) - 30) * var(--lamp-h) / 116 - 22px);
+  top: calc(var(--cord-ay, 96) * var(--lamp-h) / 116);
+  width: 44px;
+  height: 58px;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pull-cord svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pull-cord:focus-visible {
+  outline: 2px solid var(--color-vermilion);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Lamp-on flare and flicker when the cord is pulled: both under 400 ms. */
+.is-flaring .flare {
+  animation-duration: calc(var(--dur-slow) * 0.6);
+}
+
+.is-flickering .cone,
+.is-flickering .pool {
+  animation: flicker calc(var(--dur-slow) * 0.55) steps(1, end);
+}
+
+.is-flickering .lamp {
+  animation: lamp-flicker calc(var(--dur-slow) * 0.55) steps(1, end);
+}
+
+@keyframes flicker {
+  0% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0.15;
+  }
+  28% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 0.4;
+  }
+  64% {
+    opacity: 1;
+  }
+}
+
+@keyframes lamp-flicker {
+  0%,
+  28%,
+  64%,
+  100% {
+    filter: brightness(1);
+  }
+  14% {
+    filter: brightness(0.55);
+  }
+  46% {
+    filter: brightness(0.75);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash .room-floor #scene-canvas,
+  .is-flickering .cone,
+  .is-flickering .pool,
+  .is-flickering .lamp {
+    animation: none;
+  }
+}
+
+/* Short inline posts and landscape: room on the left, copy on the right. */
+@media (max-height: 420px), (min-aspect-ratio: 5/4) {
+  .splash {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    gap: var(--space-md);
+    padding: var(--space-sm) var(--space-md) 12px var(--space-sm);
+  }
+  /* The copy sits over the extended light here: a soft dark halo keeps text
+     contrast for every lamp tint. A halo, not a scrim box: the title is drawn
+     with background-clip:text, whose gradient is a background, so any
+     behind-the-text layer would paint over the glyphs. Opaque controls (Play)
+     need none. */
+  .stamp,
+  .splash-title,
+  .splash-line,
+  .next-panel,
+  .cd-small,
+  #replay-btn {
+    text-shadow: 2px 2px 0 rgba(20, 14, 18, 0.9);
+  }
+  /* The streak badge is opaque amber, like Play: the inherited halo would draw
+     a hard offset ghost behind its glyphs, so it opts out. The stamp day keeps it. */
+  .stamp-streak {
+    text-shadow: none;
+  }
+  /* In landscape the title drops its clipped gradient for an opaque fill: with a
+     transparent fill the halo above would show through the glyphs themselves. */
+  .splash-title {
+    background: none;
+    -webkit-text-fill-color: #f8efdc;
+    color: #f8efdc;
+  }
+  /* The copy sits over the extended wall here: fade the wall out past the room
+     edge so text keeps its contrast. The fade runs 100cqw to 135cqw (a long
+     feather, no edge) and stays fully transparent past the wall box end. */
+  .splash .room-wall {
+    right: -45cqw;
+    -webkit-mask-image:
+      radial-gradient(
+        ellipse calc(var(--sh) * 1.15 + 80cqw * var(--open)) calc(var(--sh) * 1.02 + 80cqh * var(--open)) at var(--sh-cx) var(--sh-cy),
+        #000 38%,
+        transparent 100%
+      ),
+      linear-gradient(90deg, #000 0, #000 100cqw, transparent 135cqw);
+    mask-image:
+      radial-gradient(
+        ellipse calc(var(--sh) * 1.15 + 80cqw * var(--open)) calc(var(--sh) * 1.02 + 80cqh * var(--open)) at var(--sh-cx) var(--sh-cy),
+        #000 38%,
+        transparent 100%
+      ),
+      linear-gradient(90deg, #000 0, #000 100cqw, transparent 135cqw);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+  .splash-copy {
+    justify-content: center;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .slot-main,
+  .slot-sub,
+  .cd-small,
+  .next-panel {
+    align-items: flex-start;
+  }
+  /* Stacked everywhere: even at 360x320 the column fits, and the copy
+     column is far too narrow for two buttons side by side. */
+  .splash-title {
+    font-size: 2.2rem;
+  }
+}
+
+@media (max-height: 420px) {
+  .splash-title {
+    font-size: 1.9rem;
+  }
+  .stamp {
+    font-size: 0.6rem;
+    letter-spacing: 0.06em;
+  }
+  .stamp-day,
+  .stamp-streak {
+    padding: 3px 6px;
+  }
+}
+
+/* Narrow landscape (360x320): the copy column is under 200px, so the title,
+   the stamp and the room all shrink to fit it with nothing clipped. */
+@media (max-height: 420px) and (max-width: 520px) {
+  .splash {
+    grid-template-columns: minmax(0, 0.68fr) minmax(0, 1fr);
+  }
+  .splash-title {
+    font-size: 1.55rem;
+  }
+  .stamp {
+    font-size: 0.5rem;
+    letter-spacing: 0.05em;
+  }
+  .stamp-day,
+  .stamp-streak {
+    padding: 2px 5px;
+  }
+  .cd-label {
+    max-width: 17ch;
+    text-wrap: balance;
+  }
+}
+
+@media (max-height: 340px) {
+  .splash-line {
+    display: none;
+  }
+  .splash-copy {
+    gap: 6px;
+  }
 }

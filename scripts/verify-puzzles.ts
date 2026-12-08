@@ -1,7 +1,14 @@
-import { computeFocusState } from '../src/shared/focus.ts';
+import { computeAngularDistanceDeg, computeFocusState } from '../src/shared/focus.ts';
+import {
+  BASE_SPLASH_PITCH_DEG,
+  PARALLAX_DEG,
+  parallaxTarget,
+  splashPitch,
+} from '../src/shared/parallax.ts';
 import { computeSculptureIoU, pickInitialOrientation } from '../src/shared/projection.ts';
 import { generateSculpture, MAX_SCULPTURE_CUBES } from '../src/shared/sculpture.ts';
 import { SILHOUETTES, validateSilhouette } from '../src/shared/silhouette.ts';
+import { applySway, SWAY_MIN_DISTANCE_DEG, swayOffset } from '../src/shared/sway.ts';
 
 const SEEDS_PER_SILHOUETTE = 30;
 
@@ -49,6 +56,50 @@ function main(): void {
           break;
         }
         prevFocus = focus;
+      }
+
+      // The intro sway (game and splash) must never come within 35 degrees of
+      // the solution: simulate the sway path plus worst-case parallax corners.
+      let minSwayDist = Infinity;
+      const corners: ReadonlyArray<readonly [number, number]> = [
+        [-PARALLAX_DEG, -PARALLAX_DEG],
+        [-PARALLAX_DEG, PARALLAX_DEG],
+        [PARALLAX_DEG, -PARALLAX_DEG],
+        [PARALLAX_DEG, PARALLAX_DEG],
+      ];
+      for (let t = 0; t <= 60; t += 0.25) {
+        const sway = swayOffset(t * 1000);
+        const gameOri = applySway(init.yaw, init.pitch, sway.dYaw, sway.dPitch);
+        minSwayDist = Math.min(
+          minSwayDist,
+          computeAngularDistanceDeg(gameOri.yaw, gameOri.pitch)
+        );
+        const drift = parallaxTarget({
+          reduced: false,
+          hoverMouse: false,
+          cursorSeen: false,
+          cursorX: 0,
+          cursorY: 0,
+          timeMs: t * 1000,
+        });
+        for (const [offYaw, offPitch] of [...corners, drift]) {
+          const splashOri = applySway(
+            init.yaw,
+            BASE_SPLASH_PITCH_DEG,
+            sway.dYaw + offYaw,
+            sway.dPitch + offPitch
+          );
+          const pitchEff = splashPitch(splashOri.pitch - BASE_SPLASH_PITCH_DEG);
+          minSwayDist = Math.min(
+            minSwayDist,
+            computeAngularDistanceDeg(splashOri.yaw, pitchEff)
+          );
+        }
+      }
+      if (minSwayDist < SWAY_MIN_DISTANCE_DEG) {
+        failures.push(
+          `[${sil.id} cycle=${cycle}] sway min distance ${minSwayDist.toFixed(2)} < ${SWAY_MIN_DISTANCE_DEG}`
+        );
       }
     }
 
