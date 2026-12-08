@@ -2,6 +2,8 @@
 
 Finumbra is a daily spatial shadow puzzle built natively for Reddit. Every day a floating 3D voxel sculpture appears beneath a hanging lamp: it looks like a pile of blocks until you rotate it and its shadow on the wall sharpens into a hidden silhouette. Built for the Reddit Game of the Day Hackathon 2026. Home subreddit: `r/FinumbraGame`.
 
+![Pull the lamp chain to enter the daily shadow theater](./assets/finumbra-start-screen.gif)
+
 - Play it: [r/FinumbraGame](https://www.reddit.com/r/FinumbraGame/) (daily post, created automatically each day at 00:00 UTC)
 - Test post: run `npm run dev` and open the playtest post URL it prints for `r/FinumbraGame`
 - Screenshots: see the `screenshots/` folder in this repo
@@ -17,6 +19,8 @@ Finumbra is a daily spatial shadow puzzle built natively for Reddit. Every day a
 
 Every past day stays playable in the archive, and Practice mode deals a fresh random sculpture of the same silhouette without touching streaks or stats.
 
+![Rotating the voxel sculpture to align its shadow, then guessing what the community sees](./assets/finumbra-gameplay.gif)
+
 ## Tech stack & architecture
 
 - **Reddit Devvit Web (Interactive Posts):** an inline splash entrypoint (`splash.html`, shown in the feed) and an expanded game entrypoint (`game.html`), opened with `requestExpandedMode`. No requests ever leave the app.
@@ -26,6 +30,8 @@ Every past day stays playable in the archive, and Practice mode deals a fresh ra
 - **Content:** deterministic daily puzzles from seeded 16x16 silhouettes (`src/shared/`), so every player worldwide gets the same sculpture each day.
 
 Details on the puzzle generation, difficulty curve, and Redis schema are in the sections below.
+
+![Finumbra architecture: Devvit Web client and server, voxel shadow-projection engine, and Devvit Redis](./assets/finumbra-diagram.png)
 
 ## How the daily content works
 
@@ -74,6 +80,8 @@ Five hanging lamps, each with its own silhouette, pool of light and hum. The equ
 | Verdigris | Reach a best streak of 3 days. |
 | Lantern | Reach a best streak of 7 days. |
 | Filament | Be the recorded first solver of a puzzle on that puzzle's own UTC day. |
+
+![Browsing and equipping collectible workshop lamps](./assets/finumbra-select-lamp.gif)
 
 Ranked means solved on the puzzle's own UTC day. Practice never counts. Unlocks are evaluated lazily from cumulative counters (`user:{uid}:stats`: `solves` for ranked solves, `firstLamps` for first-solver puzzles, incremented once per puzzle), so a player who solved before the collection existed gets credit on the next load without solving again. Streaks use the best streak ever, not the current one. Moderator dev menu items: Reset my progress clears lamps too, and Unlock all lamps grants every lamp for testing.
 
